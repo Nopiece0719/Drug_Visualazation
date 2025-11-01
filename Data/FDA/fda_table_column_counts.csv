@@ -1,0 +1,13 @@
+table_name,column_count
+SubmissionPropertyType,5
+ApplicationsDocsType_Lookup,2
+ActionTypes_Lookup,4
+TE,4
+ApplicationDocs,8
+Join_Submission_ActionTypes_Lookup,5
+Products,8
+Applications,4
+MarketingStatus,3
+SubmissionClass_Lookup,3
+MarketingStatus_Lookup,2
+Submissions,8

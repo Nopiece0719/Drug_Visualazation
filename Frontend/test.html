@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>AACT ↔ FDA Link Network (D3)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    html,body { height:100%; margin:0; font-family: Arial, Helvetica, sans-serif; }
+    .container { display:flex; height:100vh; }
+    #vis { flex:1; background:#fafafa; position:relative; }
+    #controls { width:340px; border-left:1px solid #ddd; padding:12px; box-sizing:border-box; background:#fff; overflow:auto; }
+    h2 { margin:6px 0 12px 0; font-size:16px; }
+    label { display:block; margin-top:8px; font-size:13px; }
+    input[type="range"] { width:100%; }
+    .btn { display:inline-block; padding:8px 10px; margin:6px 4px 6px 0; background:#1976d2; color:white; border-radius:4px; cursor:pointer; border:none; }
+    .btn.secondary { background:#eee; color:#333; }
+    .meta { font-size:13px; color:#555; margin-top:6px; }
+    .tooltip { position: absolute; pointer-events: none; background: rgba(0,0,0,0.75); color: #fff; padding:6px 8px; border-radius:4px; font-size:12px; }
+    .legend { margin-top:10px; }
+    .info { font-size:13px; color:#333; margin-top:8px; }
+    .small { font-size:12px; color:#666; }
+    #fileInput { display:none; }
+    #status { margin-top:8px; font-size:13px; color:#333; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div id="vis">
+      <svg id="svg" width="100%" height="100%"></svg>
+      <div class="tooltip" id="tooltip" style="display:none;"></div>
+    </div>
+    <div id="controls">
+      <h2>AACT ↔ FDA Network Viewer</h2>
+
+      <label>Load CSV (nct_id,intervention_name,drug_name,applno,match_confidence)</label>
+      <input type="file" id="fileInput" accept=".csv" />
+      <button class="btn" id="btnLoad">Load CSV</button>
+      <button class="btn secondary" id="btnSample">Load sample (demo)</button>
+
+      <div class="meta">Controls</div>
+
+      <label>Min match confidence: <span id="confValue">0.5</span></label>
+      <input type="range" id="confRange" min="0" max="1" step="0.01" value="0.5">
+
+      <label>Max edges to render (top by confidence; 0 = all):</label>
+      <input type="number" id="maxEdges" value="2000" min="0" step="100">
+
+      <label>Collapse duplicate edges by (aggregation):</label>
+      <select id="edgeAgg">
+        <option value="count">Count (default)</option>
+        <option value="max_conf">Max confidence</option>
+      </select>
+
+      <label>Search (nct_id or drug name)</label>
+      <input type="text" id="searchBox" placeholder="e.g. NCT00000102 or nifedipine">
+
+      <div style="margin-top:8px;">
+        <button class="btn" id="btnApply">Apply Filters</button>
+        <button class="btn" id="btnReset">Reset View</button>
+        <button class="btn" id="btnExport">Export SVG</button>
+      </div>
+
+      <div class="legend">
+        <div class="small"><strong>Node types</strong></div>
+        <div class="small">● Trial (blue) — nct_id</div>
+        <div class="small">● Drug (orange) — FDA drug_name / applno</div>
+      </div>
+
+      <div class="info" id="summary"></div>
+
+      <div class="small" style="margin-top:12px;">
+        Tips: For large datasets (>5000 edges) increase min confidence or lower max edges. Consider pre-aggregating by drug name.
+      </div>
+
+      <div id="status"></div>
+    </div>
+  </div>
+
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <script>
+  (function(){
+    const svg = d3.select("#svg");
+    const width = +svg.node().clientWidth;
+    const height = +svg.node().clientHeight;
+    const g = svg.append("g");
+    const tooltip = d3.select("#tooltip");
+
+    // zoom & pan
+    const zoom = d3.zoom().scaleExtent([0.1, 8]).on("zoom", (event) => g.attr("transform", event.transform));
+    svg.call(zoom);
+
+    // defs for arrowheads (optional)
+    svg.append("defs").append("marker")
+      .attr("id", "arrow")
+      .attr("viewBox", "0 -5 10 10")
+      .attr("refX", 20)
+      .attr("refY", 0)
+      .attr("markerWidth", 6)
+      .attr("markerHeight", 6)
+      .attr("orient", "auto")
+      .append("path")
+      .attr("d", "M0,-5L10,0L0,5")
+      .attr("fill", "#999");
+
+    // UI elements
+    const fileInput = document.getElementById("fileInput");
+    document.getElementById("btnLoad").onclick = () => fileInput.click();
+    fileInput.onchange = handleFile;
+    document.getElementById("btnSample").onclick = loadSample;
+    document.getElementById("btnApply").onclick = applyFilters;
+    document.getElementById("btnReset").onclick = resetView;
+    document.getElementById("btnExport").onclick = exportSVG;
+    document.getElementById("confRange").oninput = (e) => document.getElementById("confValue").innerText = e.target.value;
+
+    let rawEdges = [];   // original edge rows from CSV
+    let nodes = [];      // computed nodes
+    let links = [];      // computed links
+
+    function handleFile(evt){
+      const f = evt.target.files[0];
+      if(!f) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const text = e.target.result;
+        parseCSV(text);
+      };
+      reader.readAsText(f);
+    }
+
+    function loadSample(){
+      // small demo data: three trials, three drugs
+      const sample = `nct_id,intervention_name,drug_name,applno,match_confidence
+NCT00000102,Nifedipine,NIFEDIPINE,072409,1.0
+NCT00000102,Placebo,PLACEBO,000000,1.0
+NCT00000200,Metformin, METFORMIN,021345,0.95
+NCT00000300,Pembrolizumab,Pembrolizumab,125514,0.9
+NCT00000400,Nifedipine,NIFEDIPINE,072409,0.8
+NCT00000500,Metformin,METFORMIN,021345,0.6`;
+      parseCSV(sample);
+    }
+
+    function parseCSV(text){
+      // d3.csvParse will auto split lines into objects keyed by header
+      try {
+        rawEdges = d3.csvParse(text, d => ({
+          nct_id: (d.nct_id||"").trim(),
+          intervention_name: (d.intervention_name||d.interventionName||"").trim(),
+          drug_name: (d.drug_name||d.DrugName||d.drugName||"").trim(),
+          applno: (d.applno||d.ApplNo||d.ApplNo||"").trim(),
+          match_confidence: +((d.match_confidence||d.matchConfidence||d.confidence||0))
+        })).filter(r => r.nct_id && r.drug_name);
+
+        document.getElementById("status").innerText = `Loaded ${rawEdges.length} rows from CSV`;
+        applyFilters();
+      } catch(err){
+        console.error(err);
+        document.getElementById("status").innerText = "Failed to parse CSV: " + err;
+      }
+    }
+
+    function applyFilters(){
+      if(!rawEdges || rawEdges.length===0) {
+        document.getElementById("status").innerText = "No data loaded.";
+        return;
+      }
+      const minConf = parseFloat(document.getElementById("confRange").value);
+      const maxEdges = parseInt(document.getElementById("maxEdges").value, 10) || 0;
+      const agg = document.getElementById("edgeAgg").value;
+
+      // 1) filter by confidence
+      let filtered = rawEdges.filter(r => r.match_confidence >= minConf);
+
+      // 2) optionally aggregate duplicates (nct-drug pairs) and compute aggregated metric
+      // We'll produce an object keyed by (nct_id||'|'||drug_name)
+      const pairMap = new Map();
+      filtered.forEach(r => {
+        const key = r.nct_id + "|" + r.drug_name;
+        if(!pairMap.has(key)) pairMap.set(key, {nct_id:r.nct_id, intervention_name:r.intervention_name, drug_name:r.drug_name, applnos:new Set(), confidences:[]});
+        const v = pairMap.get(key);
+        if(r.applno) v.applnos.add(r.applno);
+        v.confidences.push(+r.match_confidence);
+      });
+
+      // build link objects with aggregated metrics
+      let aggLinks = Array.from(pairMap.values()).map(v => {
+        const confidences = v.confidences;
+        const aggConf = agg === "max_conf" ? Math.max(...confidences) : confidences.reduce((a,b)=>a+b,0)/confidences.length;
+        return {
+          source: v.nct_id,
+          target: v.drug_name + (v.applnos.size>0 ? " | " + Array.from(v.applnos).join(",") : ""),
+          nct_id: v.nct_id,
+          intervention_name: v.intervention_name,
+          drug_name: v.drug_name,
+          applno: Array.from(v.applnos).join(","),
+          match_confidence: aggConf,
+          edge_count: v.confidences.length
+        };
+      });
+
+      // 3) sort by confidence and/or edge_count and trim to maxEdges if needed
+      aggLinks.sort((a,b) => {
+        if(b.match_confidence !== a.match_confidence) return b.match_confidence - a.match_confidence;
+        return b.edge_count - a.edge_count;
+      });
+
+      if(maxEdges > 0 && aggLinks.length > maxEdges) aggLinks = aggLinks.slice(0, maxEdges);
+
+      // 4) build nodes from links (unique)
+      const nodeMap = new Map();
+      aggLinks.forEach(l => {
+        if(!nodeMap.has(l.nct_id)) nodeMap.set(l.nct_id, {id:l.nct_id, type:'trial', label:l.nct_id});
+        const drugNodeId = l.drug_name + (l.applno ? " | " + l.applno : "");
+        if(!nodeMap.has(drugNodeId)) nodeMap.set(drugNodeId, {id:drugNodeId, type:'drug', label:l.drug_name, applno: l.applno});
+      });
+
+      // convert
+      nodes = Array.from(nodeMap.values());
+      links = aggLinks.map(l => ({source:l.nct_id, target: (l.drug_name + (l.applno ? " | " + l.applno : "")), value: l.match_confidence, meta:l}));
+
+      // update summary
+      document.getElementById("summary").innerHTML = `
+        <div class="small">Nodes: ${nodes.length} | Edges: ${links.length} | Original rows: ${rawEdges.length}</div>
+      `;
+      document.getElementById("status").innerText = `Rendering ${links.length} edges, ${nodes.length} nodes (minConf=${minConf})`;
+
+      render();
+    }
+
+    // render the graph
+    function render(){
+      // clear previous
+      g.selectAll("*").remove();
+
+      // draw links and nodes with force simulation
+      const link = g.append("g").attr("stroke","#999").attr("stroke-opacity",0.6)
+        .selectAll("line")
+        .data(links)
+        .join("line")
+        .attr("stroke-width", d => Math.max(1, d.value*3));
+
+      // node groups to hold circles and labels
+      const node = g.append("g").selectAll(".node")
+        .data(nodes)
+        .join("g")
+        .attr("class","node")
+        .call(drag(simulation));
+
+      node.append("circle")
+        .attr("r", d => d.type==='trial' ? 6 : 9)
+        .attr("fill", d => d.type==='trial' ? "#1f78b4" : "#ff7f0e")
+        .attr("stroke", "#fff")
+        .attr("stroke-width", 1.2)
+        .on("mouseover", (event,d) => {
+          tooltip.style("display","block").html(tooltipHtml(d));
+        })
+        .on("mousemove",(event) => {
+          tooltip.style("left",(event.pageX+12)+"px").style("top",(event.pageY+12)+"px");
+        })
+        .on("mouseout", () => tooltip.style("display","none"))
+        .on("dblclick", (event,d) => {
+          // fix/unfix on double click
+          d.fx = d.fx == null ? d.x : null;
+          d.fy = d.fy == null ? d.y : null;
+        });
+
+      node.append("text")
+        .text(d => d.type==='trial' ? d.label : (d.label.length>18 ? d.label.slice(0,18)+"..." : d.label))
+        .attr("x", 12)
+        .attr("y", 4)
+        .style("font-size","11px")
+        .style("pointer-events","none");
+
+      // build force simulation AFTER creating node/link selections (so drag uses it)
+      simulation.nodes(nodes);
+      simulation.force("link").links(links);
+      simulation.alpha(1).restart();
+
+      // update positions
+      simulation.on("tick", () => {
+        link
+          .attr("x1", d => d.source.x)
+          .attr("y1", d => d.source.y)
+          .attr("x2", d => d.target.x)
+          .attr("y2", d => d.target.y);
+
+        node.attr("transform", d => `translate(${d.x},${d.y})`);
+      });
+    }
+
+    // tooltip HTML for node
+    function tooltipHtml(d){
+      if(d.type === 'trial'){
+        return `<div><strong>Trial</strong><br/>NCT: ${d.id}</div>`;
+      } else {
+        return `<div><strong>Drug</strong><br/>${d.label}<br/>ApplNo: ${d.applno || 'N/A'}</div>`;
+      }
+    }
+
+    // simulation and drag
+    const simulation = d3.forceSimulation()
+      .force("link", d3.forceLink().id(d => d.id).distance(80).strength(d => 0.7))
+      .force("charge", d3.forceManyBody().strength(-80))
+      .force("center", d3.forceCenter(width/2, height/2))
+      .force("collide", d3.forceCollide().radius(d => d.type==='trial'?10:14));
+
+    function drag(sim) {
+      function dragstarted(event, d) {
+        if (!event.active) sim.alphaTarget(0.3).restart();
+        d.fx = d.x;
+        d.fy = d.y;
+      }
+      function dragged(event, d) {
+        d.fx = event.x;
+        d.fy = event.y;
+      }
+      function dragended(event, d) {
+        if (!event.active) sim.alphaTarget(0);
+        // keep fixed on double click, otherwise allow release
+        // d.fx = null; d.fy = null;
+      }
+      return d3.drag()
+        .on("start", dragstarted)
+        .on("drag", dragged)
+        .on("end", dragended);
+    }
+
+    function resetView(){
+      svg.transition().duration(600).call(zoom.transform, d3.zoomIdentity);
+    }
+
+    function exportSVG(){
+      const serializer = new XMLSerializer();
+      const source = serializer.serializeToString(svg.node());
+      const blob = new Blob([source], {type:"image/svg+xml;charset=utf-8"});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "aact_fda_network.svg";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    // small search/highlight function
+    document.getElementById("searchBox").addEventListener("input", function(e){
+      const q = e.target.value.trim().toLowerCase();
+      if(!q) {
+        g.selectAll(".node circle").attr("stroke", "#fff").attr("stroke-width",1.2).attr("opacity",1);
+        return;
+      }
+      g.selectAll(".node").select("circle").attr("opacity", d => {
+        const s = (d.id||"").toLowerCase();
+        const label = (d.label||"").toLowerCase();
+        return (s.includes(q) || label.includes(q)) ? 1 : 0.12;
+      }).attr("stroke", d => {
+        const s = (d.id||"").toLowerCase();
+        const label = (d.label||"").toLowerCase();
+        return (s.includes(q) || label.includes(q)) ? "#000" : "#fff";
+      }).attr("stroke-width", d => {
+        const s = (d.id||"").toLowerCase();
+        const label = (d.label||"").toLowerCase();
+        return (s.includes(q) || label.includes(q)) ? 2.5 : 1.2;
+      });
+    });
+
+    // helper: reset dataset (for manual testing)
+    window.loadCSVText = parseCSV;
+
+    // initial
+    document.getElementById("status").innerText = "Ready. Load a CSV to start.";
+  })();
+  </script>
+</body>
+</html>
