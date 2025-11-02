@@ -1,3 +1,4 @@
+import os
 import psycopg2
 import pandas as pd
 
@@ -31,7 +32,8 @@ for table in df_tables['table_name']:
     for col in df_cols['column_name']:
         table_columns_list.append([table, col])
 
-data_path = '/Users/qianziqing/Desktop/SciOfSci_code_test/Data_loader/AACT'
+# 使用相对路径，基于脚本所在目录
+data_path = os.path.dirname(os.path.abspath(__file__))
 
 df_table_columns = pd.DataFrame(table_columns_list, columns=['table_name', 'column_name'])
 

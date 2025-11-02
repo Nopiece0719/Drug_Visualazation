@@ -16,9 +16,9 @@ html, body {
 }
 
 #controls {
-  width: 30vw;
+  width: 35vw;
   border-left: 0.1vw solid #ddd;
-  padding: 1.2vw;
+  padding: 1vw;
   box-sizing: border-box;
   background: #fff;
   overflow: auto;
@@ -26,17 +26,39 @@ html, body {
 
 h2 {
   margin: 0.6vw 0 1.2vw 0;
-  font-size: 1vw;
+  font-size: 1.2vw;
 }
 
 label {
   display: block;
-  margin-top: 0.8vw;
-  font-size: 0.8vw;
+  margin-top: 0.6vw;
+  font-size: 1.0vw;
 }
 
 input[type="range"] {
-  width: 100%;
+  width: 80%;
+  height: 1vw;
+  cursor: pointer;
+}
+
+input[type="number"],
+input[type="text"],
+select {
+  width: 80%;
+  padding: 0.5vw;
+  font-size: 1.0vw;
+  border: 0.1vw solid #ddd;
+  border-radius: 0.3vw;
+  box-sizing: border-box;
+  margin-top: 0.3vw;
+}
+
+input[type="number"]:focus,
+input[type="text"]:focus,
+select:focus {
+  outline: none;
+  border-color: #1976d2;
+  box-shadow: 0 0 0 0.1vw rgba(25, 118, 210, 0.2);
 }
 
 .btn {
@@ -48,6 +70,7 @@ input[type="range"] {
   border-radius: 0.4vw;
   cursor: pointer;
   border: none;
+  font-size: 0.8vw;
 }
 
 .btn.secondary {
@@ -60,9 +83,9 @@ input[type="range"] {
 }
 
 .meta {
-  font-size: 0.8vw;
+  font-size: 1.0vw;
   color: #555;
-  margin-top: 0.6vw;
+  margin-top: 0.4vw;
 }
 
 .tooltip {
@@ -72,7 +95,7 @@ input[type="range"] {
   color: #fff;
   padding: 0.6vw 0.8vw;
   border-radius: 0.4vw;
-  font-size: 0.8vw;
+  font-size: 1.0vw;
 }
 
 .legend {
@@ -80,13 +103,13 @@ input[type="range"] {
 }
 
 .info {
-  font-size: 0.8vw;
+  font-size: 1.0vw;
   color: #333;
   margin-top: 0.8vw;
 }
 
 .small {
-  font-size: 0.8vw;
+  font-size: 1.0vw;
   color: #666;
 }
 
@@ -96,8 +119,36 @@ input[type="range"] {
 
 #status {
   margin-top: 0.8vw;
-  font-size: 0.8vw;
+  font-size: 1.0vw;
   color: #333;
+}
+
+.insights {
+  margin-top: 1.2vw;
+  padding: 0.8vw;
+  background: #f8f9fa;
+  border-radius: 0.4vw;
+  border-left: 0.3vw solid #1976d2;
+}
+
+.insights-content {
+  margin-top: 0.6vw;
+}
+
+.insight-item {
+  margin-top: 0.6vw;
+  padding: 0.6vw;
+  background: #fff;
+  border-radius: 0.3vw;
+  line-height: 1.5;
+}
+
+.insight-item:first-child {
+  margin-top: 0;
+}
+
+.insight-item strong {
+  color: #1976d2;
 }
 
 #svg {

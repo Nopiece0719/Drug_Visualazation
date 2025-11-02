@@ -273,7 +273,7 @@ NCT00000500,Metformin,METFORMIN,021345,0.6`;
       .attr("x", d => d.type === 'trial' ? 12 : 15) // Offset based on node radius + padding (trial: 6+6, drug: 9+6)
       .attr("y", 0) // Start from center
       .attr("dy", "0.35em") // Center text vertically relative to node center
-      .style("font-size", "0.8vw")
+      .style("font-size", "1.0vw")
       .style("pointer-events", "none");
 
     // Update simulation with dynamic link distances
@@ -497,6 +497,40 @@ NCT00000500,Metformin,METFORMIN,021345,0.6`;
 
         <div className="info" id="summary">
           {summary && <div className="small">{summary}</div>}
+        </div>
+
+        <div className="insights" id="insights">
+          <div className="small" style={{ marginTop: '1.2vw', marginBottom: '0.6vw' }}>
+            <strong>Visualization Insights</strong>
+          </div>
+          {nodes.length > 0 && links.length > 0 && (
+            <div className="insights-content">
+              <div className="small insight-item">
+                <strong>Network Structure:</strong> 
+                <br />• {nodes.filter(n => n.type === 'trial').length} trial nodes, {nodes.filter(n => n.type === 'drug').length} drug nodes
+                <br />• Average connections per node: {(links.length / nodes.length).toFixed(1)}
+              </div>
+              {rawEdges.length > 0 && (
+                <div className="small insight-item">
+                  <strong>Confidence Distribution:</strong>
+                  <br />• High confidence (&gt;0.8): {rawEdges.filter(e => e.match_confidence > 0.8).length} links
+                  <br />• Medium (0.5-0.8): {rawEdges.filter(e => e.match_confidence >= 0.5 && e.match_confidence <= 0.8).length} links
+                  <br />• Low (&lt;0.5): {rawEdges.filter(e => e.match_confidence < 0.5).length} links
+                </div>
+              )}
+              <div className="small insight-item">
+                <strong>Observations:</strong>
+                <br />• Blue (trial) nodes cluster around orange (drug) nodes
+                <br />• Dense clusters indicate popular drugs with many trials
+                <br />• Isolated nodes may represent unique drug-trial combinations
+              </div>
+            </div>
+          )}
+          {nodes.length === 0 && (
+            <div className="small" style={{ fontStyle: 'italic', color: '#999' }}>
+              Load data to see insights
+            </div>
+          )}
         </div>
 
         <div className="small" style={{ marginTop: '1.2vw' }}>

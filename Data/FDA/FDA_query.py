@@ -1,8 +1,8 @@
 import os
 import pandas as pd
 
-# ✅ 你的 FDA 数据文件夹路径
-fda_folder = "/Users/qianziqing/Desktop/SciOfSci_code_test/Data_loader/FDA"
+# ✅ 使用相对路径，基于脚本所在目录
+fda_folder = os.path.dirname(os.path.abspath(__file__))
 
 # 用来存储所有表字段结构
 table_structures = []
