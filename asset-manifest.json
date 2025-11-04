@@ -1,0 +1,15 @@
+{
+  "files": {
+    "main.css": "/Drug_Visualazation/static/css/main.a001d586.css",
+    "main.js": "/Drug_Visualazation/static/js/main.44959ca0.js",
+    "static/js/453.7ed2a276.chunk.js": "/Drug_Visualazation/static/js/453.7ed2a276.chunk.js",
+    "index.html": "/Drug_Visualazation/index.html",
+    "main.a001d586.css.map": "/Drug_Visualazation/static/css/main.a001d586.css.map",
+    "main.44959ca0.js.map": "/Drug_Visualazation/static/js/main.44959ca0.js.map",
+    "453.7ed2a276.chunk.js.map": "/Drug_Visualazation/static/js/453.7ed2a276.chunk.js.map"
+  },
+  "entrypoints": [
+    "static/css/main.a001d586.css",
+    "static/js/main.44959ca0.js"
+  ]
+}
